@@ -753,13 +753,43 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe>
     <script>
 window.dataLayer = window.dataLayer || [];
 
+// Relay GTM events to the parent window when this form is embedded via
+// iframe, since the iframe's own dataLayer/GTM container is isolated from
+// the host site's dataLayer.
+function zf_notifyParentWindow(eventName, payload) {
+  try {
+    // postMessage uses structured clone, which can't serialize functions
+    // (e.g. generate_lead's eventCallback) - strip them before sending.
+    var cloneablePayload = {};
+    for (var key in payload) {
+      if (typeof payload[key] !== "function") {
+        cloneablePayload[key] = payload[key];
+      }
+    }
+
+    var message = {
+      type: "zf_form_event",
+      eventName: eventName,
+      payload: cloneablePayload,
+    };
+
+    if (window.top && window.top !== window) {
+      window.top.postMessage(message, "*");
+    }
+  } catch (error) {
+    console.warn("Unable to notify parent window for analytics event", error);
+  }
+}
+
 // Push form view event on page load
-window.dataLayer.push({
+var zf_formviewPayload = {
   'event': 'zf_formview',
   'zf_category': 'Zoho Forms',
   'zf_action': 'Form View',
   'zf_formname': 'ooka us horeca webform'
-});
+};
+window.dataLayer.push(zf_formviewPayload);
+zf_notifyParentWindow('zf_formview', zf_formviewPayload);
 
 console.log("Zoho form view event pushed!");
 </script>
@@ -782,8 +812,8 @@ document.addEventListener("DOMContentLoaded", function () {
     e.preventDefault();
 
     window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
-      event: 'zf_formsubmit',
+    var zf_leadPayload = {
+      event: 'generate_lead',
       zf_category: 'Zoho Forms',
       zf_action: 'Submit Form',
       zf_formname: 'ooka us horeca webform',
@@ -793,7 +823,16 @@ document.addEventListener("DOMContentLoaded", function () {
         form.submit();
       },
       eventTimeout: 2000
-    });
+    };
+    window.dataLayer.push(zf_leadPayload);
+    zf_notifyParentWindow('generate_lead', zf_leadPayload);
+
+    // Fallback: submit even if GTM never loads / is blocked
+    setTimeout(function () {
+      if (form.dataset.gtmFired === "1") return;
+      form.dataset.gtmFired = "1";
+      form.submit();
+    }, 2000);
   }, true);
 });
 </script>
