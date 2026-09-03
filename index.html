@@ -781,17 +781,43 @@ function zf_notifyParentWindow(eventName, payload) {
   }
 }
 
-// Push form view event on page load
+// Push form view event only once the form actually scrolls into view,
+// not just when the iframe document loads.
 var zf_formviewPayload = {
   'event': 'zf_formview',
   'zf_category': 'Zoho Forms',
   'zf_action': 'Form View',
   'zf_formname': 'ooka us horeca webform'
 };
-window.dataLayer.push(zf_formviewPayload);
-zf_notifyParentWindow('zf_formview', zf_formviewPayload);
+var zf_formviewFired = false;
 
-console.log("Zoho form view event pushed!");
+function zf_pushFormView() {
+  if (zf_formviewFired) return;
+  zf_formviewFired = true;
+  window.dataLayer.push(zf_formviewPayload);
+  zf_notifyParentWindow('zf_formview', zf_formviewPayload);
+  console.log("Zoho form view event pushed!");
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  var formEl = document.getElementById("form");
+
+  if (!formEl || typeof IntersectionObserver === "undefined") {
+    zf_pushFormView();
+    return;
+  }
+
+  var zf_formviewObserver = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        zf_pushFormView();
+        zf_formviewObserver.disconnect();
+      }
+    });
+  }, { threshold: 0.5 });
+
+  zf_formviewObserver.observe(formEl);
+});
 </script>
 
 
